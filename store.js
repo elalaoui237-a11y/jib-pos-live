@@ -4,7 +4,7 @@
 import * as db from './db.js';
 import { getLang } from './i18n.js';
 
-export const APP_VERSION = '1.0.21';
+export const APP_VERSION = '1.0.22';
 
 export const DEFAULT_SETTINGS = {
   v: 1,
@@ -692,12 +692,14 @@ export async function syncCatalog(rows) {
   }
   const now = Date.now();
   const writes = [];
+  const matched = new Set();
   let stockFilled = 0;
   let priceFilled = 0;
   let photoFilled = 0;
   let nameFixed = 0;
   let added = 0;
   for (const row of rows || []) {
+    if (barcodeKey(row.barcode)) matched.add(barcodeKey(row.barcode));
     const hit = byKey.get(barcodeKey(row.barcode));
     if (!hit) {
       /* a catalogue product this phone does not have yet: add it */
@@ -737,8 +739,19 @@ export async function syncCatalog(rows) {
     else if (isJunkName(next.nameFr) && next.nameFr) { next.nameFr = ''; changed = true; }
     if (changed) { next.updatedAt = now; writes.push(next); }
   }
+  /* rows this phone has that the catalogue does not know, and whose title is
+     unreadable: hide them instead of leaving a card that says nothing */
+  let hidden = 0;
+  for (const p of existing) {
+    const k = barcodeKey(p.barcode);
+    if (!k || matched.has(k)) continue;
+    if (isJunkName(p.name) && (!p.nameFr || isJunkName(p.nameFr)) && p.active !== false) {
+      writes.push({ ...p, active: false, updatedAt: now });
+      hidden++;
+    }
+  }
   if (writes.length) await db.bulkPut('products', writes);
-  return { updated: writes.length, stockFilled, priceFilled, photoFilled, nameFixed, added };
+  return { updated: writes.length, stockFilled, priceFilled, photoFilled, nameFixed, added, hidden };
 }
 
 export async function syncCatalogFromFile(url = './catalog.json') {

@@ -130,7 +130,9 @@ export function renderProducts(view) {
           class: 'item', style: { width: '100%', textAlign: 'start' },
           onclick: () => editProduct(p, paint)
         },
-          h('span', { class: 'avatar', text: (p.name || '?').slice(0, 1) }),
+          p.image
+            ? h('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.replaceWith(h('span', { class: 'avatar', text: (p.name || '?').slice(0, 1) })); } })
+            : h('span', { class: 'avatar', text: (p.name || '?').slice(0, 1) }),
           h('span', { class: 'grow' },
             h('div', { class: 't truncate', text: getLang() === 'fr' && p.nameFr ? p.nameFr : p.name }),
             h('div', { class: 's truncate' },
@@ -163,6 +165,10 @@ function editProduct(product, onDone, prefillBarcode) {
     title: isNew ? t('new_product') : t('edit_product'),
     tall: true,
     body: h('div', { class: 'stack' },
+      p.image ? h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } },
+        h('img', { class: 'thumb', style: { width: '56px', height: '56px' }, src: p.image, alt: '' }),
+        h('span', { class: 'tiny muted', text: t('image_from_catalog') })
+      ) : null,
       field(t('name'), nameInp),
       field(t('name') + ' (FR)', nameFrInp),
       h('div', { class: 'field' },
@@ -204,7 +210,8 @@ function editProduct(product, onDone, prefillBarcode) {
             cost: store.parseAmount(costInp.value),
             stock: stockValue,
             unit: p.unit,
-            cat: catInp.value
+            cat: catInp.value,
+            image: p.image || ''
           });
           } catch (err) {
             if (err && err.code === 'DUPLICATE_BARCODE') {

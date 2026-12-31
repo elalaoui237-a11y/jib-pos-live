@@ -767,8 +767,9 @@ export function renderSettings(view) {
               try {
                 const file = await store.loadCatalogFile('./catalog.json');
                 const added = await store.importCatalog(file.products || []);
+                const synced = await store.syncCatalog(file.products || []);
                 await hooks.reloadProducts();
-                toast(`${t('catalog_added')}: ${added}`, 'ok');
+                toast(`${t('catalog_added')}: ${added} · ${t('updated_word')}: ${synced.updated}`, 'ok');
                 paint();
               } catch (e) { toast(t('error'), 'err'); }
             }

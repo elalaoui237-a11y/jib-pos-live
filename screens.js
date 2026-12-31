@@ -313,6 +313,11 @@ export function saleSheet(sale) {
     ));
   }
   body.appendChild(lines);
+  const ticketProfit = (sale.lines || []).reduce((sum, l) => sum + Math.round((l.price - Number(l.cost || 0)) * l.qty), 0) - (sale.discount || 0);
+  body.appendChild(h('div', { class: 'row between small', style: { marginTop: '10px', padding: '10px 12px', background: 'var(--brand-50)', borderRadius: '12px' } },
+    h('span', { style: { color: 'var(--brand-700)', fontWeight: '700' }, text: t('profit') }),
+    h('span', { style: { color: 'var(--brand-700)', fontWeight: '800' }, text: store.money(ticketProfit) })
+  ));
   const sheet = openSheet({
     title: t('view_ticket'),
     body,
@@ -556,6 +561,11 @@ export function renderClosing(view) {
         h('div', { class: 'stat' },
           h('div', { class: 'k', text: t('avg_ticket') }),
           h('div', { class: 'v sm', text: store.money(summary.avgTicket) })
+        ),
+        h('div', { class: 'stat' },
+          h('div', { class: 'k', text: t('profit') }),
+          h('div', { class: 'v sm', text: store.money(summary.profit) }),
+          h('div', { class: 'tiny muted', text: t('profit_estimate') })
         )
       ),
       h('div', { class: 'card', style: { padding: '14px', marginTop: '12px' } },
@@ -781,6 +791,8 @@ export function renderSettings(view) {
       h('div', { class: 'card', style: { padding: '14px' } },
         h('div', { class: 'stack' },
           h('div', { class: 'small muted', style: { lineHeight: '1.6' }, text: t('credits_text') }),
+          h('div', { class: 'tiny', style: { lineHeight: '1.6' }, text: t('credits_price_split') }),
+          h('div', { class: 'tiny muted', style: { lineHeight: '1.6' }, text: t('credits_cost_note') }),
           h('a', { class: 'small', href: 'https://world.openfoodfacts.org', target: '_blank', rel: 'noopener', text: 'Open Food Facts — ODbL (data) / CC-BY-SA 4.0 (photos)' }),
           h('div', { class: 'tiny muted', text: t('price_hint_note') })
         )

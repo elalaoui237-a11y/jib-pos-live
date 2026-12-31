@@ -5,6 +5,7 @@ import * as store from './store.js';
 import { state, hooks, cartSubtotal, cartCount, clearCart } from './state.js';
 import { h, icon, toast, openSheet, closeAllSheets, confirmDialog, field, input, vibrate, clear } from './ui.js';
 import { printSale, shareOrWhatsApp, saleText, whatsappLink } from './print.js';
+import { decodeVideoFrame } from './barcode.js';
 import { renderProducts, renderCredit, renderClosing, renderSettings, renderOnboarding, newProductWithBarcode } from './screens.js';
 
 const TABS = [
@@ -213,8 +214,8 @@ function renderSale(el) {
       if (e.key === 'Enter') {
         const raw = e.target.value.trim();
         if (!raw) return;
-        const exact = state.products.find((p) => String(p.barcode || '') === raw);
-        if (exact) { addToCart(exact); state.q = ''; e.target.value = ''; paintGrid(); return; }
+        const exact = store.findInList(state.products, raw);
+        if (exact) { addToCart(exact); state.q = ''; e.target.value = ''; paintGrid(); toast(`${exact.name} · ${store.money(exact.price)}`, 'ok'); return; }
         if (/^\d{6,}$/.test(raw)) { openUnknownBarcode(raw); }
       }
     }
@@ -225,7 +226,7 @@ function renderSale(el) {
       h('span', { class: 'ico' }, icon('search')),
       searchInput
     ),
-    h('button', { class: 'scan-btn', 'aria-label': t('scan'), onclick: openScanner }, icon('scan'))
+    h('button', { class: 'scan-btn', 'aria-label': t('scan'), onclick: () => openScanner() }, icon('scan'))
   );
 
   const chips = h('div', { class: 'chips' });
@@ -696,72 +697,99 @@ function showSaleDone(sale) {
 
 /* ---------------- barcode scanner ---------------- */
 async function openScanner(onDetected) {
-  if (!('BarcodeDetector' in window) || !navigator.mediaDevices) {
-    toast(t('scan_unsupported'), 'err');
+  if (!navigator.mediaDevices) {
+    toast(t('scan_nocamera'), 'err');
     return;
   }
   let stream = null;
   let raf = null;
-  const video = h('video', { playsinline: true, muted: true, style: { width: '100%', borderRadius: '14px', background: '#000' } });
+  let done = false;
+  const video = h('video', { playsinline: true, muted: true, autoplay: true, style: { width: '100%', borderRadius: '14px', background: '#000' } });
+  const hint = h('div', { class: 'tiny muted', text: t('scan_hint') });
   const sheet = openSheet({
     title: t('scan'),
-    body: h('div', { class: 'stack' }, h('div', { class: 'tiny muted', text: t('scan_hint') }), video),
+    body: h('div', { class: 'stack' }, hint, video,
+      h('button', { class: 'btn ghost block', text: t('enter_manually'), onclick: () => { stop(); sheet.close(); } })
+    ),
     onClose: stop
   });
 
   function stop() {
+    done = true;
     if (raf) cancelAnimationFrame(raf);
     if (stream) stream.getTracks().forEach((tr) => tr.stop());
     stream = null;
   }
 
-  try {
-    const detector = new window.BarcodeDetector();
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    video.srcObject = stream;
-    await video.play();
-    const tick = async () => {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let detector = null;
+  if ('BarcodeDetector' in window) {
+    try {
+      const wanted = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'codabar', 'qr_code'];
+      let formats;
       try {
-        const codes = await detector.detect(video);
-        if (codes && codes.length) {
-          const raw = codes[0].rawValue;
-          const product = await store.findProductByBarcode(raw);
-          stop();
-          sheet.close();
-          if (onDetected) { onDetected(raw); return; }
-          if (product) { addToCart(product); paintCartbar(); toast(product.name, 'ok'); return; }
-          openUnknownBarcode(raw);
-          return;
-        }
-      } catch (e) { /* frame failed, keep scanning */ }
+        const supported = await window.BarcodeDetector.getSupportedFormats();
+        const filtered = wanted.filter((f) => supported.includes(f));
+        if (filtered.length) formats = filtered;
+      } catch (e) { /* default formats */ }
+      detector = formats ? new window.BarcodeDetector({ formats }) : new window.BarcodeDetector();
+    } catch (e) { detector = null; }
+  }
+
+  function accept(raw) {
+    if (done || !raw) return;
+    done = true;
+    stop();
+    sheet.close();
+    if (onDetected) { onDetected(raw); return; }
+    store.findProductByBarcode(raw).then((product) => {
+      if (product) {
+        addToCart(product);
+        paintCartbar();
+        toast(`${product.name} · ${store.money(product.price)}`, 'ok');
+      } else {
+        openUnknownBarcode(raw);
+      }
+    }).catch(() => openUnknownBarcode(raw));
+  }
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) { /* some browsers need a user gesture; the loop still reads frames */ }
+
+    const started = Date.now();
+    const tick = async () => {
+      if (done) return;
+      let code = null;
+      if (detector) {
+        try {
+          const codes = await detector.detect(video);
+          if (codes && codes.length) code = codes[0].rawValue;
+        } catch (e) { /* decoder unavailable on this frame */ }
+      }
+      if (!code) {
+        try { code = decodeVideoFrame(video, canvas, ctx); } catch (e) { /* frame not ready */ }
+      }
+      if (code) { accept(String(code)); return; }
+      if (Date.now() - started > 20000 && !state.scanHintShown) {
+        state.scanHintShown = true;
+        hint.textContent = t('scan_slow');
+      }
       raf = requestAnimationFrame(tick);
     };
     tick();
   } catch (err) {
     stop();
     sheet.close();
-    toast(t('scan_unsupported'), 'err');
+    const name = err && (err.name || '');
+    if (name === 'NotAllowedError' || name === 'SecurityError') toast(t('scan_permission'), 'err');
+    else if (name === 'NotFoundError') toast(t('scan_nocamera'), 'err');
+    else toast(t('scan_unsupported'), 'err');
   }
-}
-
-function openUnknownBarcode(code) {
-  openSheet({
-    title: t('scan_nomatch'),
-    body: h('div', { class: 'stack' },
-      h('div', { class: 'card', style: { padding: '14px', textAlign: 'center' } },
-        h('div', { class: 'tiny muted', text: t('barcode') }),
-        h('div', { style: { fontFamily: 'var(--mono)', fontSize: '20px', fontWeight: '800', marginTop: '4px' }, dir: 'ltr', text: code })
-      ),
-      h('div', { class: 'tiny muted', text: t('scan_nomatch_hint') })
-    ),
-    footer: h('div', { class: 'stack' },
-      h('button', {
-        class: 'btn primary block',
-        onclick: () => { closeAllSheets(); navigate('products', { push: true }); hooks.newProductWithBarcode && hooks.newProductWithBarcode(code); }
-      }, icon('plus'), t('new_product')),
-      h('button', { class: 'btn ghost block', text: t('cancel'), onclick: () => closeAllSheets() })
-    )
-  });
 }
 
 /* ---------------- backup ---------------- */

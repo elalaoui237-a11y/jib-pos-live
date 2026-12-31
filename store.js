@@ -630,7 +630,7 @@ export async function importCatalog(rows, { skipExisting = true } = {}) {
 }
 
 export async function loadCatalogFile(url = './catalog.json') {
-  const res = await fetch(url, { cache: 'force-cache' });
+  const res = await fetch(url, { cache: navigator.onLine ? 'no-store' : 'force-cache' });
   if (!res.ok) throw new Error('catalog unavailable');
   return res.json();
 }

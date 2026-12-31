@@ -1,5 +1,5 @@
 /* Jib — service worker: precache the shell, serve from cache first, never lose a bill. */
-const VERSION = 'jib-v1.0.23';
+const VERSION = 'jib-v1.0.24';
 const ASSETS = [
   './',
   './index.html',

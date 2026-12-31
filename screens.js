@@ -137,7 +137,8 @@ export function renderProducts(view) {
             h('div', { class: 't truncate', text: getLang() === 'fr' && p.nameFr ? p.nameFr : p.name }),
             h('div', { class: 's truncate' },
               [p.barcode, p.cat].filter(Boolean).join(' · ') + ' · ',
-              h('span', { class: `pill ${pill}`, text: `${store.qtyLabel(stock)}` })
+              h('span', { class: `pill ${pill}`, text: `${store.qtyLabel(stock)}` }),
+              p.priceIsHint ? h('span', { class: 'pill warn', style: { marginInlineStart: '4px' }, text: t('price_hint_badge') }) : null
             )
           ),
           h('span', { class: 'amt', text: store.money(p.price, { bare: true }) })
@@ -186,6 +187,7 @@ function editProduct(product, onDone, prefillBarcode) {
         field(t('price'), priceInp),
         field(t('cost'), costInp)
       ),
+      p.priceIsHint ? h('div', { class: 'tiny', style: { color: 'var(--warn)' }, text: t('price_hint_badge_note') }) : null,
       h('div', { class: 'grid2' },
         field(t('stock'), stockInp),
         field(t('category'), catInp)

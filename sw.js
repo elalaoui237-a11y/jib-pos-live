@@ -43,7 +43,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
+      fetch(req, { cache: 'no-store' }).catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
     );
     return;
   }

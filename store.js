@@ -4,7 +4,7 @@
 import * as db from './db.js';
 import { getLang } from './i18n.js';
 
-export const APP_VERSION = '1.0.18';
+export const APP_VERSION = '1.0.19';
 
 export const DEFAULT_SETTINGS = {
   v: 1,

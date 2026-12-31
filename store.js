@@ -4,7 +4,7 @@
 import * as db from './db.js';
 import { getLang } from './i18n.js';
 
-export const APP_VERSION = '1.0.19';
+export const APP_VERSION = '1.0.20';
 
 export const DEFAULT_SETTINGS = {
   v: 1,
@@ -667,6 +667,19 @@ export async function importCatalog(rows, { skipExisting = true } = {}) {
   return fresh.length;
 }
 
+/* A name a shopkeeper cannot read: only digits or symbols, a bare code, a
+   truncated fragment, or nothing at all. */
+export function isJunkName(name) {
+  const n = String(name || '').trim();
+  if (!n) return true;
+  if (n.length < 3) return true;
+  if (/\.\.\.|…/.test(n)) return true;
+  const letters = n.replace(/[^A-Za-z\u0600-\u06FF]/g, '');
+  if (letters.length < 3) return true;
+  if (/^\d+$/.test(n)) return true;
+  return false;
+}
+
 /* Bring products that came from the catalogue up to date with a newer catalogue
    file: fill in a missing stock, a missing photo, and a better price. A price the
    shopkeeper typed himself (priceIsHint false) is never overwritten. */
@@ -682,6 +695,7 @@ export async function syncCatalog(rows) {
   let stockFilled = 0;
   let priceFilled = 0;
   let photoFilled = 0;
+  let nameFixed = 0;
   for (const row of rows || []) {
     const hit = byKey.get(barcodeKey(row.barcode));
     if (!hit) continue;
@@ -693,16 +707,19 @@ export async function syncCatalog(rows) {
     }
     if (row.cost && (!hit.cost || hit.costIsEstimate)) { next.cost = Math.round(row.cost); changed = true; }
     if (!hit.image && row.image) { next.image = row.image; photoFilled++; changed = true; }
+    if (isJunkName(hit.name) && !isJunkName(row.name)) { next.name = row.name; nameFixed++; changed = true; }
+    if (isJunkName(hit.nameFr) && !isJunkName(row.nameFr)) { next.nameFr = row.nameFr; nameFixed++; changed = true; }
+    else if (isJunkName(next.nameFr) && next.nameFr) { next.nameFr = ''; changed = true; }
     if (changed) { next.updatedAt = now; writes.push(next); }
   }
   if (writes.length) await db.bulkPut('products', writes);
-  return { updated: writes.length, stockFilled, priceFilled, photoFilled };
+  return { updated: writes.length, stockFilled, priceFilled, photoFilled, nameFixed };
 }
 
 export async function syncCatalogFromFile(url = './catalog.json') {
   const settings = await getSettings();
   const file = await loadCatalogFile(url);
-  const stamp = `${file.v || 1}`;
+  const stamp = `${file.v || 1}-r2`;
   if (settings.catalogSynced === stamp) return { skipped: true };
   const res = await syncCatalog(file.products || []);
   await saveSettings({ catalogSynced: stamp });

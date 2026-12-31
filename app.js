@@ -44,6 +44,16 @@ async function boot() {
 
   await loadProducts();
   refreshSync();
+  // One-time catch-up: an older install imported the catalogue with no stock.
+  store.syncCatalogFromFile('./catalog.json')
+    .then(async (res) => {
+      if (res && !res.skipped && res.updated) {
+        await loadProducts();
+        if (state.settings && state.settings.onboarded) renderRoute();
+        toast(`${t('catalog_synced')}: ${res.stockFilled}`, 'ok');
+      }
+    })
+    .catch(() => {});
   setInterval(refreshSync, 30000);
 
   if (!settings.onboarded) {

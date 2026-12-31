@@ -4,7 +4,7 @@
 import * as db from './db.js';
 import { getLang } from './i18n.js';
 
-export const APP_VERSION = '1.0.16';
+export const APP_VERSION = '1.0.17';
 
 export const DEFAULT_SETTINGS = {
   v: 1,
@@ -671,6 +671,109 @@ export async function loadCatalogFile(url = './catalog.json') {
   const res = await fetch(url, { cache: navigator.onLine ? 'no-store' : 'force-cache' });
   if (!res.ok) throw new Error('catalog unavailable');
   return res.json();
+}
+
+/* ---------- import from a spreadsheet ---------- */
+function splitCsvLine(line, sep) {
+  const out = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === sep) { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map((c) => c.trim());
+}
+
+const COLUMN_HINTS = {
+  barcode: ['barcode', 'code', 'ean', 'باركود', 'الباركود', 'code-barres'],
+  name: ['name', 'nom', 'product', 'produit', 'اسم', 'السمية', 'المنتج'],
+  price: ['price', 'prix', 'vente', 'ثمن', 'الثمن', 'ثمن البيع'],
+  cost: ['cost', 'achat', 'gros', 'شراء', 'ثمن الشراء'],
+  stock: ['stock', 'qty', 'quantite', 'quantité', 'مخزون', 'المخزون', 'الكمية'],
+  cat: ['category', 'categorie', 'catégorie', 'فئة', 'الفئة']
+};
+
+export function parseSpreadsheet(text) {
+  const raw = String(text || '').replace(/^\uFEFF/, '');
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return { rows: [], headers: [] };
+  const sep = (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ';' : (lines[0].includes('\t') ? '\t' : ',');
+  const headers = splitCsvLine(lines[0], sep).map((h) => h.toLowerCase());
+  const map = {};
+  for (const [field, hints] of Object.entries(COLUMN_HINTS)) {
+    const idx = headers.findIndex((h) => hints.some((hint) => h.includes(hint)));
+    if (idx >= 0) map[field] = idx;
+  }
+  const rows = [];
+  for (const line of lines.slice(1)) {
+    const cells = splitCsvLine(line, sep);
+    const barcode = map.barcode !== undefined ? String(cells[map.barcode] || '').replace(/[^0-9]/g, '') : '';
+    const name = map.name !== undefined ? cells[map.name] : '';
+    if (!barcode && !name) continue;
+    rows.push({
+      barcode,
+      name: name || barcode,
+      nameFr: name || '',
+      price: map.price !== undefined ? parseAmount(cells[map.price]) : 0,
+      cost: map.cost !== undefined ? parseAmount(cells[map.cost]) : 0,
+      stock: map.stock !== undefined ? Number(String(cells[map.stock]).replace(',', '.')) || 0 : 0,
+      cat: map.cat !== undefined ? cells[map.cat] : ''
+    });
+  }
+  return { rows, headers, map };
+}
+
+export async function importRows(rows) {
+  const existing = await db.getAll('products');
+  const byBarcode = new Map(existing.filter((p) => p.barcode).map((p) => [barcodeKey(p.barcode), p]));
+  let created = 0;
+  let updated = 0;
+  const now = Date.now();
+  const writes = [];
+  for (const row of rows) {
+    const key = barcodeKey(row.barcode);
+    const hit = key ? byBarcode.get(key) : null;
+    if (hit) {
+      writes.push({
+        ...hit,
+        name: row.name || hit.name,
+        price: row.price || hit.price,
+        cost: row.cost || hit.cost,
+        stock: row.stock || hit.stock,
+        cat: row.cat || hit.cat,
+        updatedAt: now
+      });
+      updated++;
+    } else {
+      writes.push({
+        id: db.uid('p_'),
+        name: row.name,
+        nameFr: row.nameFr || '',
+        barcode: row.barcode,
+        price: row.price,
+        cost: row.cost,
+        stock: row.stock,
+        unit: 'pièce',
+        cat: row.cat || '',
+        image: '',
+        priceIsHint: false,
+        active: true,
+        createdAt: now,
+        updatedAt: now
+      });
+      created++;
+    }
+  }
+  await db.bulkPut('products', writes);
+  return { created, updated };
 }
 
 /* ---------- demo data ---------- */

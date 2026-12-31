@@ -800,9 +800,24 @@ export function renderSettings(view) {
 
       h('div', { class: 'section-title' }, h('span', { text: t('about') })),
       h('div', { class: 'card', style: { padding: '14px' } },
-        h('div', { class: 'row between small' },
-          h('span', { class: 'muted', text: t('about_text') }),
-          h('span', { class: 'pill', text: `v${store.APP_VERSION}` })
+        h('div', { class: 'stack' },
+          h('div', { class: 'row between small' },
+            h('span', { class: 'muted', text: t('about_text') }),
+            h('span', { class: 'pill', text: `v${store.APP_VERSION}` })
+          ),
+          h('button', {
+            class: 'btn ghost block',
+            onclick: async () => {
+              try {
+                const regs = await navigator.serviceWorker.getRegistrations();
+                for (const r of regs) await r.unregister();
+                const keys = await caches.keys();
+                for (const k of keys) await caches.delete(k);
+              } catch (e) { /* ignore */ }
+              location.reload();
+            }
+          }, icon('download'), t('force_update')),
+          h('div', { class: 'tiny muted', text: t('force_update_note') })
         )
       ),
       h('div', { style: { height: '20px' } })

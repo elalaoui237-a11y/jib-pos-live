@@ -760,6 +760,7 @@ export function renderSettings(view) {
             h('button', { class: 'btn ghost grow', onclick: async () => { await doBackupLocal(); paint(); } }, icon('download'), t('backup')),
             h('button', { class: 'btn ghost grow', onclick: () => restoreBackup(paint) }, icon('upload'), t('restore'))
           ),
+          h('button', { class: 'btn ghost block', onclick: () => importSpreadsheet(paint) }, icon('upload'), t('import_sheet')),
           h('button', {
             class: 'btn ghost block',
             onclick: async () => {
@@ -851,6 +852,28 @@ async function doBackupLocal() {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   toast(t('backup_done'), 'ok');
+}
+
+function importSpreadsheet(after) {
+  const file = h('input', { type: 'file', accept: '.csv,.tsv,.txt,text/csv', style: { display: 'none' } });
+  document.body.appendChild(file);
+  file.addEventListener('change', async () => {
+    const f = file.files && file.files[0];
+    if (!f) { file.remove(); return; }
+    try {
+      const text = await f.text();
+      const parsed = store.parseSpreadsheet(text);
+      if (!parsed.rows.length) { toast(t('import_empty'), 'err'); file.remove(); return; }
+      const res = await store.importRows(parsed.rows);
+      await hooks.reloadProducts();
+      toast(`${t('import_done')}: ${res.created} ${t('new_word')} · ${res.updated} ${t('updated_word')}`, 'ok');
+      after();
+    } catch (e) {
+      toast(t('error'), 'err');
+    }
+    file.remove();
+  });
+  file.click();
 }
 
 function restoreBackup(after) {

@@ -263,13 +263,6 @@ function renderSale(el) {
       grid.appendChild(h('div', { class: 'empty', style: { gridColumn: '1 / -1' }, text: t('no_results') }));
       return;
     }
-    if (all.length > list.length) {
-      grid.appendChild(h('button', {
-        class: 'btn ghost', style: { gridColumn: '1 / -1', marginTop: '6px' },
-        text: `${t('show_more')} (${all.length - list.length})`,
-        onclick: () => { state.gridLimit = limit + 48; paintGrid(); }
-      }));
-    }
     for (const p of list) {
       const inCart = state.cart.find((l) => l.productId === p.id);
       const stock = Number(p.stock || 0);
@@ -292,6 +285,13 @@ function renderSale(el) {
       );
       if (inCart) card.appendChild(h('span', { class: 'inq', text: store.qtyLabel(inCart.qty) }));
       grid.appendChild(card);
+    }
+    if (all.length > list.length) {
+      grid.appendChild(h('button', {
+        class: 'btn ghost', style: { gridColumn: '1 / -1', marginTop: '6px' },
+        text: `${t('show_more')} (${all.length - list.length})`,
+        onclick: () => { state.gridLimit = limit + 48; paintGrid(); }
+      }));
     }
   }
 

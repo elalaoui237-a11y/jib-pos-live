@@ -1,22 +1,22 @@
 /* Jib — service worker: precache the shell, serve from cache first, never lose a bill. */
-const VERSION = 'jib-v1.0.7';
+const VERSION = 'jib-v1.0.8';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './app.css',
-  './app.js',
-  './db.js',
-  './store.js',
-  './state.js',
-  './i18n.js',
-  './ui.js',
-  './screens.js',
-  './print.js',
-  './catalog.json',
-  './icon-192.png',
-  './icon-512.png',
-  './maskable-512.png'
+  './css/app.css',
+  './js/app.js',
+  './js/db.js',
+  './js/store.js',
+  './js/state.js',
+  './js/i18n.js',
+  './js/ui.js',
+  './js/screens.js',
+  './js/print.js',
+  './data/catalog.json',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {

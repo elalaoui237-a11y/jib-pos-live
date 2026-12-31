@@ -269,7 +269,13 @@ function renderSale(el) {
         class: `pcard${stock <= 0 ? ' out' : ''}`,
         onclick: (e) => { addToCart(p); card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop'); paintGrid(); }
       },
-        h('span', { class: 'pname', text: getLang() === 'fr' && p.nameFr ? p.nameFr : p.name }),
+        h('span', { class: 'phead' },
+          p.image ? h('img', {
+            class: 'thumb', src: p.image, alt: '', loading: 'lazy', decoding: 'async',
+            onerror: (e) => { e.target.style.display = 'none'; }
+          }) : null,
+          h('span', { class: 'pname', text: getLang() === 'fr' && p.nameFr ? p.nameFr : p.name })
+        ),
         h('span', { class: 'prow' },
           h('span', { class: 'pprice', text: store.money(p.price, { bare: true }) }),
           h('span', { class: `pstock ${stockCls}`, text: `${store.qtyLabel(stock)}` })

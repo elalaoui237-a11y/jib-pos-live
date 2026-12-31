@@ -122,7 +122,8 @@ export const STRINGS = {
     confirm_delete: 'متأكد بغيتي تحيد؟',
     loading: 'كنحمّل…',
     retry_sync: 'عاود المزامنة',
-    items_in_ticket: 'فالتيكي'
+    items_in_ticket: 'فالتيكي',
+    show_more: 'زيد شوف'
   },
   fr: {
     dir: 'ltr',
@@ -229,7 +230,8 @@ export const STRINGS = {
     confirm_delete: 'Supprimer ?',
     loading: 'Chargement…',
     retry_sync: 'Resynchroniser',
-    items_in_ticket: 'dans le ticket'
+    items_in_ticket: 'dans le ticket',
+    show_more: 'Voir plus'
   }
 };
 

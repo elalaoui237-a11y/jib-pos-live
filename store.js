@@ -4,7 +4,7 @@
 import * as db from './db.js';
 import { getLang } from './i18n.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.12';
 
 export const DEFAULT_SETTINGS = {
   v: 1,
@@ -139,13 +139,44 @@ export async function listProducts() {
   return rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
 }
 
+export function barcodeKey(code) {
+  const digits = String(code || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  // EAN-13 vs UPC-A: the same pack reads as 13 digits with a leading 0 or as 12
+  const trimmed = digits.replace(/^0+/, '');
+  return trimmed || digits;
+}
+
+export function barcodeKeys(code) {
+  const digits = String(code || '').replace(/[^0-9]/g, '');
+  if (!digits) return [];
+  const keys = new Set([digits, digits.replace(/^0+/, '')]);
+  if (digits.length > 12) keys.add(digits.slice(-12));
+  if (digits.length > 8) keys.add(digits.slice(-8));
+  return [...keys].filter(Boolean);
+}
+
+export function findInList(products, code) {
+  const keys = barcodeKeys(code);
+  if (!keys.length) return null;
+  const direct = String(code || '').trim();
+  for (const p of products) {
+    const stored = String(p.barcode || '').trim();
+    if (!stored) continue;
+    if (stored === direct) return p;
+    const storedKey = barcodeKey(stored);
+    if (keys.includes(storedKey) || keys.includes(stored)) return p;
+  }
+  return null;
+}
+
 export async function findProductByBarcode(code) {
   const clean = String(code || '').trim();
   if (!clean) return null;
   const hits = await db.getAllBy('products', 'barcode', clean);
   if (hits && hits.length) return hits[0];
   const all = await db.getAll('products');
-  return all.find((p) => String(p.barcode || '').trim() === clean) || null;
+  return findInList(all, clean);
 }
 
 export async function saveProduct(input) {
@@ -614,11 +645,11 @@ export async function importCatalog(rows, { skipExisting = true } = {}) {
       barcode,
       price: Math.round(row.price || 0),
       cost: 0,
-      stock: 0,
+      stock: Number(row.stock ?? 20),
       unit: 'pièce',
       cat: row.cat || '',
       image: row.image || '',
-      priceIsHint: true,
+      priceIsHint: row.priceSource !== 'observed',
       brand: row.brand || '',
       active: true,
       createdAt: now,

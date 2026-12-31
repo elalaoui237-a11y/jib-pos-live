@@ -1,0 +1,23 @@
+{
+  "name": "Jib — كاشير الحانوت",
+  "short_name": "Jib",
+  "description": "كاشير الحانوت: بيع، مخزون، كريدي وتقفيلة، كيخدم بلا إنترنت.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F4F7F5",
+  "theme_color": "#0B6E4F",
+  "categories": ["business", "productivity", "finance"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "بيع جديد", "short_name": "بيع", "url": "./index.html#/sale" },
+    { "name": "التقفيلة", "short_name": "تقفيلة", "url": "./index.html#/closing" }
+  ]
+}

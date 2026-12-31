@@ -4,7 +4,7 @@
 import * as db from './db.js';
 import { getLang } from './i18n.js';
 
-export const APP_VERSION = '1.0.17';
+export const APP_VERSION = '1.0.18';
 
 export const DEFAULT_SETTINGS = {
   v: 1,
@@ -665,6 +665,48 @@ export async function importCatalog(rows, { skipExisting = true } = {}) {
   }
   await db.bulkPut('products', fresh);
   return fresh.length;
+}
+
+/* Bring products that came from the catalogue up to date with a newer catalogue
+   file: fill in a missing stock, a missing photo, and a better price. A price the
+   shopkeeper typed himself (priceIsHint false) is never overwritten. */
+export async function syncCatalog(rows) {
+  const existing = await db.getAll('products');
+  const byKey = new Map();
+  for (const p of existing) {
+    const k = barcodeKey(p.barcode);
+    if (k) byKey.set(k, p);
+  }
+  const now = Date.now();
+  const writes = [];
+  let stockFilled = 0;
+  let priceFilled = 0;
+  let photoFilled = 0;
+  for (const row of rows || []) {
+    const hit = byKey.get(barcodeKey(row.barcode));
+    if (!hit) continue;
+    let changed = false;
+    const next = { ...hit };
+    if (!Number(hit.stock) && Number(row.stock)) { next.stock = Number(row.stock); stockFilled++; changed = true; }
+    if (row.priceSource === 'observed' && hit.priceIsHint !== false && Number(row.price)) {
+      next.price = Math.round(row.price); next.priceIsHint = false; priceFilled++; changed = true;
+    }
+    if (row.cost && (!hit.cost || hit.costIsEstimate)) { next.cost = Math.round(row.cost); changed = true; }
+    if (!hit.image && row.image) { next.image = row.image; photoFilled++; changed = true; }
+    if (changed) { next.updatedAt = now; writes.push(next); }
+  }
+  if (writes.length) await db.bulkPut('products', writes);
+  return { updated: writes.length, stockFilled, priceFilled, photoFilled };
+}
+
+export async function syncCatalogFromFile(url = './catalog.json') {
+  const settings = await getSettings();
+  const file = await loadCatalogFile(url);
+  const stamp = `${file.v || 1}`;
+  if (settings.catalogSynced === stamp) return { skipped: true };
+  const res = await syncCatalog(file.products || []);
+  await saveSettings({ catalogSynced: stamp });
+  return { ...res, version: stamp };
 }
 
 export async function loadCatalogFile(url = './catalog.json') {

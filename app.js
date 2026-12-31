@@ -208,7 +208,7 @@ function renderSale(el) {
     placeholder: t('search_products'),
     value: state.q,
     enterkeyhint: 'search',
-    oninput: (e) => { state.q = e.target.value; paintGrid(); },
+    oninput: (e) => { state.q = e.target.value; state.gridLimit = 48; paintGrid(); },
     onkeydown: (e) => {
       if (e.key === 'Enter') {
         const raw = e.target.value.trim();
@@ -240,7 +240,7 @@ function renderSale(el) {
     const mk = (label, value) => h('button', {
       class: `chip${(state.cat || null) === value ? ' on' : ''}`,
       text: label,
-      onclick: () => { state.cat = value; paintChips(); paintGrid(); }
+      onclick: () => { state.cat = value; state.gridLimit = 48; paintChips(); paintGrid(); }
     });
     chips.appendChild(mk(t('all_cats'), null));
     for (const c of cats) chips.appendChild(mk(c, c));
@@ -248,7 +248,9 @@ function renderSale(el) {
 
   function paintGrid() {
     clear(grid);
-    const list = filteredProducts();
+    const all = filteredProducts();
+    const limit = state.gridLimit || 48;
+    const list = all.slice(0, limit);
     if (!state.products.length) {
       grid.appendChild(h('div', { class: 'empty', style: { gridColumn: '1 / -1' } },
         h('div', { class: 'big', text: '📦' }),
@@ -260,6 +262,13 @@ function renderSale(el) {
     if (!list.length) {
       grid.appendChild(h('div', { class: 'empty', style: { gridColumn: '1 / -1' }, text: t('no_results') }));
       return;
+    }
+    if (all.length > list.length) {
+      grid.appendChild(h('button', {
+        class: 'btn ghost', style: { gridColumn: '1 / -1', marginTop: '6px' },
+        text: `${t('show_more')} (${all.length - list.length})`,
+        onclick: () => { state.gridLimit = limit + 48; paintGrid(); }
+      }));
     }
     for (const p of list) {
       const inCart = state.cart.find((l) => l.productId === p.id);

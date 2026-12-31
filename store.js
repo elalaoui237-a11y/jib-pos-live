@@ -4,7 +4,7 @@
 import * as db from './db.js';
 import { getLang } from './i18n.js';
 
-export const APP_VERSION = '1.0.22';
+export const APP_VERSION = '1.0.23';
 
 export const DEFAULT_SETTINGS = {
   v: 1,
@@ -674,7 +674,7 @@ export function isJunkName(name) {
   if (!n) return true;
   if (n.length < 3) return true;
   if (/\.\.\.|…/.test(n)) return true;
-  const letters = n.replace(/[^A-Za-z\u0600-\u06FF]/g, '');
+  const letters = n.replace(/[^\p{L}]/gu, '');
   if (letters.length < 3) return true;
   if (/^\d+$/.test(n)) return true;
   return false;

@@ -502,6 +502,8 @@ export async function daySummary(day = dayKey()) {
     items: 0,
     discount: 0,
     tax: 0,
+    profit: 0,
+    profitKnown: true,
     voided: sales.length - live.length
   };
   const products = new Map();
@@ -517,6 +519,9 @@ export async function daySummary(day = dayKey()) {
     }
     for (const l of s.lines || []) {
       sum.items += l.qty;
+      const unitCost = Number(l.cost || 0);
+      if (!unitCost) sum.profitKnown = false;
+      sum.profit += Math.round((l.price - unitCost) * l.qty);
       const key = l.productId || l.name;
       const row = products.get(key) || { name: l.name, qty: 0, total: 0 };
       row.qty += l.qty;
@@ -531,6 +536,7 @@ export async function daySummary(day = dayKey()) {
   }
   sum.cashTotal = sum.cash + sum.creditPaidCash;
   sum.cashExpected = sum.cashTotal;
+  sum.profit -= sum.discount;
   sum.avgTicket = live.length ? Math.round(sum.salesTotal / live.length) : 0;
   sum.top = [...products.values()].sort((a, b) => b.qty - a.qty).slice(0, 5);
   return sum;
@@ -644,12 +650,13 @@ export async function importCatalog(rows, { skipExisting = true } = {}) {
       nameFr: row.nameFr || '',
       barcode,
       price: Math.round(row.price || 0),
-      cost: 0,
-      stock: Number(row.stock ?? 20),
+      cost: Math.round(row.cost || 0),
+      stock: Number(row.stock ?? 10000),
       unit: 'pièce',
       cat: row.cat || '',
       image: row.image || '',
       priceIsHint: row.priceSource !== 'observed',
+      costIsEstimate: row.costSource !== 'observed',
       brand: row.brand || '',
       active: true,
       createdAt: now,

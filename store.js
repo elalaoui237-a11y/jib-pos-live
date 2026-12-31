@@ -4,7 +4,7 @@
 import * as db from './db.js';
 import { getLang } from './i18n.js';
 
-export const APP_VERSION = '1.0.20';
+export const APP_VERSION = '1.0.21';
 
 export const DEFAULT_SETTINGS = {
   v: 1,
@@ -696,9 +696,34 @@ export async function syncCatalog(rows) {
   let priceFilled = 0;
   let photoFilled = 0;
   let nameFixed = 0;
+  let added = 0;
   for (const row of rows || []) {
     const hit = byKey.get(barcodeKey(row.barcode));
-    if (!hit) continue;
+    if (!hit) {
+      /* a catalogue product this phone does not have yet: add it */
+      const bc = String(row.barcode || '').trim();
+      if (!bc) continue;
+      writes.push({
+        id: db.uid('p_'),
+        name: row.name || row.nameFr || bc,
+        nameFr: row.nameFr || '',
+        barcode: bc,
+        price: Math.round(row.price || 0),
+        cost: Math.round(row.cost || 0),
+        stock: Number(row.stock ?? 10000),
+        unit: 'pièce',
+        cat: row.cat || '',
+        image: row.image || '',
+        priceIsHint: row.priceSource !== 'observed',
+        costIsEstimate: row.costSource !== 'observed',
+        brand: row.brand || '',
+        active: true,
+        createdAt: now,
+        updatedAt: now
+      });
+      added++;
+      continue;
+    }
     let changed = false;
     const next = { ...hit };
     if (!Number(hit.stock) && Number(row.stock)) { next.stock = Number(row.stock); stockFilled++; changed = true; }
@@ -713,7 +738,7 @@ export async function syncCatalog(rows) {
     if (changed) { next.updatedAt = now; writes.push(next); }
   }
   if (writes.length) await db.bulkPut('products', writes);
-  return { updated: writes.length, stockFilled, priceFilled, photoFilled, nameFixed };
+  return { updated: writes.length, stockFilled, priceFilled, photoFilled, nameFixed, added };
 }
 
 export async function syncCatalogFromFile(url = './catalog.json') {

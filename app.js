@@ -6,6 +6,7 @@ import { state, hooks, cartSubtotal, cartCount, clearCart } from './state.js';
 import { h, icon, toast, openSheet, closeAllSheets, confirmDialog, field, input, vibrate, clear } from './ui.js';
 import { printSale, shareOrWhatsApp, saleText, whatsappLink } from './print.js';
 import { decodeVideoFrame } from './barcode.js';
+import { parseSale, createRecognizer, recognitionAvailable } from './voice.js';
 import { renderProducts, renderCredit, renderClosing, renderSettings, renderOnboarding, newProductWithBarcode } from './screens.js';
 
 const TABS = [
@@ -236,7 +237,8 @@ function renderSale(el) {
       h('span', { class: 'ico' }, icon('search')),
       searchInput
     ),
-    h('button', { class: 'scan-btn', 'aria-label': t('scan'), onclick: () => openScanner() }, icon('scan'))
+    h('button', { class: 'scan-btn', 'aria-label': t('scan'), onclick: () => openScanner() }, icon('scan')),
+    h('button', { class: 'scan-btn voice-btn', 'aria-label': t('voice'), onclick: () => openVoiceSheet() }, '🎤')
   );
 
   const chips = h('div', { class: 'chips' });
@@ -367,6 +369,144 @@ function openHeldSheet() {
   }
 }
 
+
+/* ---------------- voice ---------------- */
+function undoToast(message, onUndo) {
+  const host = document.getElementById('toast-host');
+  if (!host) return;
+  clear(host);
+  const bar = h('div', { class: 'toast undo' },
+    h('span', { text: message }),
+    h('button', { class: 'undo-btn', text: t('undo'), onclick: () => { clear(host); onUndo(); } })
+  );
+  host.appendChild(bar);
+  setTimeout(() => { if (bar.parentNode) clear(host); }, 5000);
+}
+
+function attachSwipe(el, onRemove) {
+  let x0 = null;
+  let dx = 0;
+  el.addEventListener('touchstart', (e) => {
+    x0 = e.touches[0].clientX;
+    dx = 0;
+    el.style.transition = 'none';
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (x0 === null) return;
+    dx = Math.min(0, e.touches[0].clientX - x0);
+    el.style.transform = `translateX(${Math.max(dx, -110)}px)`;
+  }, { passive: true });
+  el.addEventListener('touchend', () => {
+    el.style.transition = 'transform .18s';
+    el.style.transform = '';
+    const gone = dx < -70;
+    x0 = null;
+    if (gone) onRemove();
+  });
+}
+
+function openVoiceSheet() {
+  const supported = recognitionAvailable();
+  const body = h('div');
+  const foot = h('div', { class: 'stack' });
+  const sheet = openSheet({ title: t('voice_title'), body, footer: foot, tall: true });
+  const transcript = h('div', { class: 'vtranscript', text: '' });
+  const status = h('div', { class: 'vtiny', text: supported ? t('voice_lang') : t('voice_unsupported') });
+  const results = h('div', { class: 'vresults' });
+  const manual = input({ type: 'text', placeholder: t('voice_sample'), dir: 'auto' });
+  const mic = h('button', { class: 'vmic', 'aria-label': t('voice') }, '🎤');
+  let parsed = { items: [], unknown: [] };
+  let listening = false;
+  let lang = 'ar-MA';
+
+  function paintResults() {
+    clear(results);
+    if (!parsed.items.length && !parsed.unknown.length) return;
+    results.appendChild(h('div', { class: 'vhead', text: t('voice_understood') }));
+    parsed.items.forEach((it) => {
+      const stepper = h('div', { class: 'stepper' },
+        h('button', { 'aria-label': 'minus', onclick: () => { it.qty = Math.max(0.25, Math.round((it.qty - 1) * 100) / 100); paintResults(); } }, icon('minus')),
+        h('span', { class: 'qty', text: store.qtyLabel(it.qty) }),
+        h('button', { 'aria-label': 'plus', onclick: () => { it.qty = Math.round((it.qty + 1) * 100) / 100; paintResults(); } }, icon('plus'))
+      );
+      results.appendChild(h('div', { class: `vitem${it.confidence === 'low' ? ' low' : ''}` },
+        h('div', { class: 'vname', text: it.name }),
+        h('div', { class: 'vsaid', text: `${it.said}${it.confidence === 'low' ? ' · ' + t('voice_low') : ''}` }),
+        stepper
+      ));
+    });
+    for (const u of parsed.unknown) {
+      results.appendChild(h('div', { class: 'vitem unk' },
+        h('div', { class: 'vname', text: u }),
+        h('div', { class: 'vsaid', text: t('voice_unknown') })
+      ));
+    }
+  }
+
+  function run(text) {
+    const txt = String(text || '').trim();
+    if (!txt) return;
+    transcript.textContent = txt;
+    parsed = parseSale(txt, state.products);
+    if (!parsed.items.length && !parsed.unknown.length) status.textContent = t('voice_none');
+    paintResults();
+  }
+
+  function listen() {
+    if (!supported) return;
+    if (listening) { try { if (window.__jibRec && window.__jibRec.stop) window.__jibRec.stop(); } catch (e) { /* ignore */ } return; }
+    let rec = createRecognizer({
+      lang,
+      onPartial: (txt) => { transcript.textContent = txt; },
+      onFinal: (txt) => { run(txt); },
+      onError: (err) => {
+        listening = false;
+        mic.classList.remove('on');
+        if (err === 'language-not-supported' && lang !== 'ar-SA') { lang = 'ar-SA'; status.textContent = t('voice_lang'); listen(); return; }
+        if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'network' || err === 'audio-capture') status.textContent = t('voice_need_net');
+        else status.textContent = `${t('error')}: ${err}`;
+      },
+      onEnd: () => { listening = false; mic.classList.remove('on'); }
+    });
+    if (!rec) return;
+    window.__jibRec = rec;
+    listening = true;
+    mic.classList.add('on');
+    status.textContent = t('voice_listening');
+    try { rec.start(); } catch (e) { listening = false; mic.classList.remove('on'); }
+  }
+
+  mic.addEventListener('click', listen);
+
+  const manualRow = h('div', { class: 'vmanual' },
+    manual,
+    h('button', { class: 'btn ghost sm', text: t('voice_analyse'), onclick: () => run(manual.value) })
+  );
+
+  body.append(
+    h('div', { class: 'vwrap' }, mic, h('div', { class: 'vtiny', text: t('voice_listen') })),
+    transcript,
+    status,
+    results,
+    h('div', { class: 'vhead', text: t('voice_type_instead') }),
+    manualRow,
+    h('div', { class: 'vnote', text: t('voice_need_net') })
+  );
+
+  foot.appendChild(h('button', {
+    class: 'btn primary block',
+    onclick: () => {
+      if (!parsed.items.length) { toast(t('voice_none')); return; }
+      for (const it of parsed.items) addLineQty(it.product, it.qty);
+      closeAllSheets();
+      toast(`${t('voice_added')} · ${parsed.items.length}`, 'ok');
+    }
+  }, icon('cart'), t('voice_add')));
+
+  if (supported) setTimeout(listen, 350);
+  paintResults();
+}
+
 /* ---------------- cart ---------------- */
 export function addToCart(product) {
   const existing = state.cart.find((l) => l.productId === product.id);
@@ -382,6 +522,37 @@ export function addToCart(product) {
   }
   vibrate(10);
   paintCartbar();
+}
+
+export function addLineQty(product, qty) {
+  const n = Math.max(0, Number(qty) || 1);
+  const existing = state.cart.find((l) => l.productId === product.id);
+  if (existing) existing.qty = Math.round((existing.qty + n) * 100) / 100;
+  else {
+    state.cart.push({
+      productId: product.id,
+      name: getLang() === 'fr' && product.nameFr ? product.nameFr : product.name,
+      price: product.price,
+      cost: product.cost || 0,
+      qty: n
+    });
+  }
+  vibrate(10);
+  paintCartbar();
+}
+
+function removeLine(index, repaint = () => {}) {
+  const removed = state.cart[index];
+  if (!removed) return;
+  state.cart.splice(index, 1);
+  paintCartbar();
+  repaint();
+  vibrate(15);
+  undoToast(t('removed_line'), () => {
+    state.cart.splice(index, 0, removed);
+    paintCartbar();
+    repaint();
+  });
 }
 
 function setQty(index, qty) {
@@ -447,7 +618,7 @@ function openTicketSheet() {
     clear(foot);
     const lines = h('div', { class: 'lines' });
     state.cart.forEach((line, i) => {
-      lines.appendChild(h('div', { class: 'line' },
+      const row = h('div', { class: 'line' },
         h('span', { class: 'lname', text: line.name }),
         h('span', { class: 'ltotal', text: store.money(line.price * line.qty, { bare: true }) }),
         h('div', { class: 'lmeta' },
@@ -456,9 +627,12 @@ function openTicketSheet() {
             h('span', { class: 'qty', text: store.qtyLabel(line.qty) }),
             h('button', { 'aria-label': 'plus', onclick: () => { setQty(i, line.qty + 1); paint(); } }, icon('plus'))
           ),
-          h('span', { class: 'lprice', text: `${store.money(line.price, { bare: true })} × ${store.qtyLabel(line.qty)}` })
+          h('span', { class: 'lprice', text: `${store.money(line.price, { bare: true })} × ${store.qtyLabel(line.qty)}` }),
+          h('button', { class: 'ldel', 'aria-label': t('delete'), onclick: () => removeLine(i, paint) }, icon('trash'))
         )
-      ));
+      );
+      attachSwipe(row, () => removeLine(i, paint));
+      lines.appendChild(row);
     });
     body.appendChild(lines);
 

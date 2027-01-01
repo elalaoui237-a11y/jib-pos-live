@@ -1,5 +1,5 @@
 /* Jib — service worker: precache the shell, serve from cache first, never lose a bill. */
-const VERSION = 'jib-v1.0.24';
+const VERSION = 'jib-v1.1.0';
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   './screens.js',
   './print.js',
   './barcode.js',
+  './voice.js',
   './catalog.json',
   './icon-192.png',
   './apple-touch-icon.png',
